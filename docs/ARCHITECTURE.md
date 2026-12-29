@@ -305,7 +305,7 @@ schema 沒有規定 `session_id` 與 `user_id` 只能有一個非空，也沒有
 
 訂單建立時狀態為 `pending`，庫存已在下單 transaction 扣除。會員對自己的訂單呼叫 `POST /api/orders/:id/payment`，後端使用訂單快照與伺服器憑證產生 SHA256 CheckMacValue，再由瀏覽器 POST 到 ECPay AIO。AIO 返回商店頁只作導覽，不代表付款結果。
 
-會員返回本機訂單頁時，前端呼叫 `POST /api/orders/:id/payment-returned` 記錄返回時間；這不代表付款成功。會員可在返回 10 分鐘後呼叫 `POST /api/orders/:id/verify-payment`。後端以 `MerchantTradeNo` 和 Unix 秒數 `TimeStamp` 呼叫 QueryTradeInfo，驗證回應 CheckMacValue、MerchantID、交易編號及金額後才更新狀態。後續查詢間隔 10 分鐘；ECPay 回 HTTP 403 時冷卻 30 分鐘。已付款與失敗狀態不會被後續查詢降級。
+會員返回本機訂單頁時，前端呼叫 `POST /api/orders/:id/payment-returned` 記錄返回時間；這不代表付款成功。會員可在付款建立 10 分鐘後查詢；若已記錄返回時間，則須從返回起等待 10 分鐘。瀏覽器未返回時也可在付款建立 10 分鐘後呼叫 `POST /api/orders/:id/verify-payment`。後端以 `MerchantTradeNo` 和 Unix 秒數 `TimeStamp` 呼叫 QueryTradeInfo，驗證回應 CheckMacValue、MerchantID、交易編號及金額後才更新狀態。後續查詢間隔 10 分鐘；ECPay 回 HTTP 403 時冷卻 30 分鐘。已付款與失敗狀態不會被後續查詢降級。
 
 付款方式使用 `ChoosePayment=Credit`，只開放信用卡及其分期。QueryTradeInfo 官方規格指出，未收到付款通知時可查詢信用卡與 TWQR；ATM、CVS、BARCODE 及 BNPL 則依賴綠界通知。本專案不處理 Server Notify，因此不開放這些付款方式；TWQR 雖可查詢，目前也未開放於結帳。付款失敗不會補回庫存。
 

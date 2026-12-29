@@ -12,6 +12,7 @@
 ### Changed
 
 - ECPay AIO 限定信用卡付款，避免開放必須依賴本機無法接收之 Server Notify 的離線付款方式。
+- 即使瀏覽器未從 ECPay 返回，會員仍可在付款建立 10 分鐘後查詢及更新付款狀態。
 
 ### Documentation
 

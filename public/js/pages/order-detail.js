@@ -52,7 +52,6 @@ createApp({
     const canCheckPayment = computed(function () {
       return order.value?.status === 'pending'
         && Boolean(order.value.payment_started_at)
-        && Boolean(order.value.payment_returned_at)
         && !hasUnsupportedPaymentType.value
         && paymentCheckWaitSeconds.value === 0
         && !checkingPayment.value;
@@ -60,7 +59,6 @@ createApp({
 
     const paymentCheckLabel = computed(function () {
       if (checkingPayment.value) return '正在向 ECPay 查詢...';
-      if (!order.value?.payment_returned_at) return '請先從 ECPay 返回商店';
       if (paymentCheckWaitSeconds.value > 0) {
         const minutes = Math.floor(paymentCheckWaitSeconds.value / 60);
         const seconds = paymentCheckWaitSeconds.value % 60;

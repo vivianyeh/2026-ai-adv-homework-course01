@@ -10,8 +10,8 @@
 | 商品瀏覽 | 已實作 | 公開商品分頁與詳情。 |
 | 訪客/會員購物車 | 已實作 | 兩種 owner、合併同商品數量、庫存檢查。沒有登入合併。 |
 | 建立/查看訂單 | 已實作 | 僅會員建單，交易式扣庫存、清空會員 cart、訂單快照。 |
-| 付款 | 已串接 ECPay AIO | 會員前往綠界付款；付款狀態由本機伺服器呼叫 QueryTradeInfo 驗證後更新。 |
-| ECPay | 本機查詢流程已實作 | staging/production 設定、AIO CheckMacValue 與 QueryTradeInfo 回應驗章。 |
+| 付款 | 已串接 ECPay AIO | 會員前往綠界付款；付款狀態由本機伺服器呼叫 QueryTradeInfo 驗證後更新，無須依賴瀏覽器返回。 |
+| ECPay | 本機查詢流程已實作 | staging/production 設定、AIO CheckMacValue 與 QueryTradeInfo 回應驗章；付款建立或返回後等待 10 分鐘即可查詢。 |
 | 管理商品 | 已實作 | 管理員 CRUD；刪除有 pending 訂單檢查。 |
 | 管理訂單 | 已實作 | 分頁、狀態篩選、詳情檢視；沒有管理端狀態更新。 |
 | EJS 頁面 | 已實作 | 前台及管理區；頁面訪問本身不受伺服器端登入保護。 |
@@ -71,8 +71,8 @@ Profile 由 middleware 驗證 JWT 後，再讀使用者公開欄位；找不到�
 | `GET /api/orders` | 無 | 只列登入會員訂單，依建立時間新到舊。無分頁參數。 |
 | `GET /api/orders/:id` | path `id` | 只允許該會員本人訂單；回訂單和全部 item。不存在與非本人皆 404 `NOT_FOUND`。 |
 | `POST /api/orders/:id/payment` | 無 | 僅本人 pending 訂單可建立 AIO 付款表單；每筆訂單僅建立一次。 |
-| `POST /api/orders/:id/payment-returned` | 無 | 記錄會員首次從綠界返回商店的時間，不接收或判斷付款結果。 |
-| `POST /api/orders/:id/verify-payment` | 無 | 僅本人訂單可查詢；伺服器呼叫 QueryTradeInfo 並驗證 CheckMacValue、商店、交易編號與金額。 |
+| `POST /api/orders/:id/payment-returned` | 無 | 記錄會員首次從綠界返回商店的時間；返回後 10 分鐘才能查詢，但返回不是查詢必要條件。 |
+| `POST /api/orders/:id/verify-payment` | 無 | 僅本人訂單可查詢；付款建立或返回 10 分鐘後，伺服器呼叫 QueryTradeInfo 並驗證 CheckMacValue、商店、交易編號與金額。 |
 
 建單時收件三欄不得為空，Email 需通過基本 regex。購物車為空回 400 `CART_EMPTY`；任何一項現有數量超過庫存回 400 `STOCK_INSUFFICIENT`，訊息包含商品名稱。金額由 DB 當下的 `product_price * quantity` 加總，避免信任瀏覽器傳價。
 
@@ -94,10 +94,10 @@ Profile 由 middleware 驗證 JWT 後，再讀使用者公開欄位；找不到�
 | ECPay Server Notify | 不處理；AIO 必填 `ReturnURL` 指向本機設定網址，但本機無法接收綠界伺服器通知。 |
 | 本機可確認的付款方式 | AIO 僅開放信用卡；QueryTradeInfo 回報信用卡／分期且交易狀態成功時，經驗證後更新為已付款。 |
 | 本機不可確認的付款方式 | ATM、超商、條碼、BNPL 等需依賴 Server Notify 的付款方式不開放。官方規格亦支援未收到通知時查詢 TWQR，但目前結帳不提供 TWQR。 |
-| 查詢頻率 | 從綠界返回商店後至少等待 10 分鐘；每次查詢後至少間隔 10 分鐘。綠界回 HTTP 403 時等待 30 分鐘。 |
+| 查詢頻率 | 付款建立後即可開始 10 分鐘等待；若先返回商店，則從返回時間起等待 10 分鐘。每次查詢後至少間隔 10 分鐘；綠界回 HTTP 403 時等待 30 分鐘。 |
 | 付款失敗退庫存/取消訂單流程 | 未實作。 |
 
-綠界返回商店頁不包含付款結果；會員須在訂單頁手動查詢。返回商店只記錄查詢冷卻起點，不代表付款完成。AIO 必填 `ReturnURL`，官方測試注意事項要求該網址可由綠界連線。本機網址無法接收通知；若綠界拒絕無法連線的 `ReturnURL`，即使付款狀態改由 QueryTradeInfo 驗證，建立付款仍需可公開連線的網址。
+綠界返回商店頁不包含付款結果；會員須在訂單頁手動查詢。返回商店只延後首次查詢時間，不代表付款完成；若瀏覽器未返回，會員仍可在付款建立 10 分鐘後查詢。AIO 必填 `ReturnURL`，官方測試注意事項要求該網址可由綠界連線。本機網址無法接收通知；若綠界拒絕無法連線的 `ReturnURL`，即使付款狀態改由 QueryTradeInfo 驗證，建立付款仍需可公開連線的網址。
 
 ## 管理員功能
 
@@ -130,7 +130,6 @@ Profile 由 middleware 驗證 JWT 後，再讀使用者公開欄位；找不到�
 | `INVALID_STATUS` | 400 | 只允許 pending 訂單付款。 |
 | `PAYMENT_ALREADY_STARTED` | 409 | 此訂單已建立付款表單，不可重複建立交易。 |
 | `PAYMENT_NOT_STARTED` | 400 | 尚未建立 ECPay 付款表單就要求查詢。 |
-| `PAYMENT_RETURN_NOT_RECORDED` | 400 | 使用者尚未從 ECPay 返回商店。 |
 | `PAYMENT_CHECK_TOO_SOON` | 429 | 尚未到達下一次允許查詢時間；回應含 `retryAfterSeconds`。 |
 | `ECPAY_RATE_LIMITED` | 429 | ECPay 回 HTTP 403，需等待 30 分鐘再查詢。 |
 | `ECPAY_NOT_CONFIGURED` | 503 | 缺少 ECPay MerchantID、HashKey 或 HashIV。 |
@@ -146,4 +145,4 @@ Profile 由 middleware 驗證 JWT 後，再讀使用者公開欄位；找不到�
 - 前端運費與 API 金額不同。
 - CORS 允許單一設定 origin，沒有 credentials；預設 origin 是同一站點的 localhost 3001。
 - 頁面用 CDN Vue/字體和外部 Unsplash 圖片。
-- 本機查詢不涵蓋需依賴 Server Notify 的付款方式，已付款交易可能持續顯示待付款。
+- 訂單狀態仍須會員在訂單頁手動查詢；系統不會在付款完成後自動輪詢或接收 Server Notify。

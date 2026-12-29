@@ -1,4 +1,32 @@
 const { app, request, registerUser } = require('./setup');
+const crypto = require('crypto');
+const db = require('../src/database');
+const { makeMerchantTradeNo } = require('../src/services/ecpayAio');
+
+function makeCheckMacValue(params) {
+  const keys = Object.keys(params)
+    .filter(key => key.toLowerCase() !== 'checkmacvalue')
+    .sort((left, right) => {
+      const a = left.toLowerCase();
+      const b = right.toLowerCase();
+      return a < b ? -1 : a > b ? 1 : 0;
+    });
+  const values = keys.map(key => `${key}=${params[key]}`).join('&');
+  const source = `HashKey=${process.env.ECPAY_HASH_KEY}&${values}&HashIV=${process.env.ECPAY_HASH_IV}`;
+  const encoded = encodeURIComponent(source)
+    .replace(/%20/g, '+')
+    .replace(/~/g, '%7e')
+    .replace(/'/g, '%27')
+    .toLowerCase()
+    .replace(/%2d/g, '-')
+    .replace(/%5f/g, '_')
+    .replace(/%2e/g, '.')
+    .replace(/%21/g, '!')
+    .replace(/%2a/g, '*')
+    .replace(/%28/g, '(')
+    .replace(/%29/g, ')');
+  return crypto.createHash('sha256').update(encoded, 'utf8').digest('hex').toUpperCase();
+}
 
 describe('Orders API', () => {
   let userToken;
@@ -43,6 +71,77 @@ describe('Orders API', () => {
     expect(Array.isArray(res.body.data.items)).toBe(true);
 
     orderId = res.body.data.id;
+  });
+
+  it('should verify a paid order even when the browser did not return from ECPay', async () => {
+    const configKeys = [
+      'ECPAY_MERCHANT_ID',
+      'ECPAY_HASH_KEY',
+      'ECPAY_HASH_IV',
+      'ECPAY_ENV',
+      'ECPAY_RETURN_URL',
+      'BASE_URL'
+    ];
+    const previousConfig = Object.fromEntries(configKeys.map(key => [key, process.env[key]]));
+    const previousFetch = global.fetch;
+    Object.assign(process.env, {
+      ECPAY_MERCHANT_ID: '3002607',
+      ECPAY_HASH_KEY: 'pwFHCqoQZGmho4w6',
+      ECPAY_HASH_IV: 'EkRm7iFT261dpevs',
+      ECPAY_ENV: 'staging',
+      ECPAY_RETURN_URL: 'https://shop.example.test/ecpay/notify',
+      BASE_URL: 'https://shop.example.test'
+    });
+
+    try {
+      const paymentRes = await request(app)
+        .post(`/api/orders/${orderId}/payment`)
+        .set('Authorization', `Bearer ${userToken}`);
+      expect(paymentRes.status).toBe(200);
+
+      db.prepare(
+        'UPDATE orders SET payment_next_check_at = ? WHERE id = ?'
+      ).run(new Date(Date.now() - 1000).toISOString(), orderId);
+
+      global.fetch = vi.fn(async () => {
+        const responseParams = {
+          MerchantID: process.env.ECPAY_MERCHANT_ID,
+          MerchantTradeNo: makeMerchantTradeNo(orderId),
+          TradeAmt: String(paymentRes.body.data.fields.TotalAmount),
+          TradeStatus: '1',
+          PaymentType: 'Credit_CreditCard',
+          RtnCode: '1',
+          RtnMsg: 'Succeeded'
+        };
+        return {
+          ok: true,
+          status: 200,
+          text: async () => new URLSearchParams({
+            ...responseParams,
+            CheckMacValue: makeCheckMacValue(responseParams)
+          }).toString()
+        };
+      });
+
+      const verifyRes = await request(app)
+        .post(`/api/orders/${orderId}/verify-payment`)
+        .set('Authorization', `Bearer ${userToken}`);
+
+      expect(verifyRes.status).toBe(200);
+      expect(verifyRes.body.data).toMatchObject({
+        id: orderId,
+        status: 'paid',
+        payment_type: 'Credit_CreditCard',
+        payment_returned_at: null
+      });
+      expect(verifyRes.body.message).toBe('付款成功，已由 ECPay 查詢結果確認');
+    } finally {
+      global.fetch = previousFetch;
+      for (const key of configKeys) {
+        if (previousConfig[key] === undefined) delete process.env[key];
+        else process.env[key] = previousConfig[key];
+      }
+    }
   });
 
   it('should fail to create order with empty cart', async () => {

@@ -513,7 +513,7 @@ router.post('/:id/payment-returned', (req, res) => {
  *       404:
  *         description: 訂單不存在
  *       429:
- *         description: 尚未到下次可查詢時間，或 ECPay 限制查詢頻率
+ *         description: 付款建立或返回後尚未等候 10 分鐘，或 ECPay 限制查詢頻率
  *       502:
  *         description: ECPay 查詢失敗或回應無法驗證
  */
@@ -539,13 +539,6 @@ router.post('/:id/verify-payment', async (req, res) => {
       data: null,
       error: 'PAYMENT_NOT_STARTED',
       message: '請先前往 ECPay 完成付款流程'
-    });
-  }
-  if (!order.payment_returned_at) {
-    return res.status(400).json({
-      data: null,
-      error: 'PAYMENT_RETURN_NOT_RECORDED',
-      message: '請先從 ECPay 返回商店，再等待 10 分鐘查詢'
     });
   }
   if (order.payment_type && !isLocallyVerifiablePayment(order.payment_type)) {

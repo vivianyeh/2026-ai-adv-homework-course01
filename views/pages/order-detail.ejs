@@ -75,7 +75,7 @@
         此付款方式無法透過本機 QueryTradeInfo 確認。請至 ECPay 商家後台確認，網站會維持「待付款」。
       </p>
       <p v-else-if="order.payment_started_at && !order.payment_returned_at" class="text-sm text-text-secondary mb-4">
-        完成付款後，請在 ECPay 頁面點選返回商店。返回後需等待 10 分鐘，才能查詢付款狀態。
+        付款建立 10 分鐘後即可在此查詢付款狀態；若已返回商店，則從返回時間起等待 10 分鐘。
       </p>
       <p v-else-if="order.payment_started_at" class="text-sm text-text-secondary mb-4">
         付款結果需由本機向 ECPay 查詢。請於返回商店後等待 10 分鐘，再查詢狀態。

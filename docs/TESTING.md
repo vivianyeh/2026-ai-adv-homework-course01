@@ -23,7 +23,8 @@ Vitest 設定：
 | `tests/auth.test.js` | 註冊成功、重複 Email、登入、錯誤密碼、有效/無效 profile token。 | 建立唯一 Email 會員；管理員帳密使用預設值。 |
 | `tests/products.test.js` | 商品列表、分頁、詳情和不存在商品。 | 依賴 products seed 或 DB 中已有商品。 |
 | `tests/cart.test.js` | 訪客 cart 讀取/新增/改量/刪除、會員 cart 新增、商品不存在。 | 使用唯一 session ID 和註冊會員；取商品列表第一筆。 |
-| `tests/orders.test.js` | 建單、空購物車、無 token、本人列表/詳情、不存在訂單。 | 先註冊會員並新增一項 cart，再建立訂單。 |
+| `tests/orders.test.js` | 建單、空購物車、無 token、本人列表/詳情、不存在訂單，以及未返回商店時仍可透過 ECPay 查詢驗證付款。 | 建立會員、cart 和 order；付款驗證案例 mock ECPay，但會將該測試訂單標記為 paid，資料留在 SQLite。 |
+| `tests/ecpayAio.test.js` | AIO 付款表單簽章、訂單資料驗證、QueryTradeInfo 請求/回應驗證及錯誤處理。 | 使用測試設定並 mock HTTP，不建立 ECPay 交易或修改 SQLite。 |
 | `tests/adminProducts.test.js` | 管理商品列表、新增、更新、刪除、非 admin/未登入拒絕。 | 使用預設管理員；新增測試商品後刪除。 |
 | `tests/adminOrders.test.js` | 管理員建立測試訂單、訂單清單、狀態篩選、詳情、一般會員拒絕。 | 建立會員、cart 和 pending order；資料留在 SQLite。 |
 
@@ -111,4 +112,4 @@ describe('feature API', () => {
 
 ## 目前測試涵蓋限制
 
-現有測試主要覆蓋 API happy path、主要驗證失敗、缺少認證與一般會員禁止管理權限。沒有專屬 UI/E2E、真實瀏覽器、外部 ECPay、QueryTradeInfo 驗章、併發庫存競爭、schema migration、CORS 行為、所有 error handler 分支或完整頁面渲染測試；`orders.test.js` 也未覆蓋 ECPay 付款狀態轉換。
+現有測試主要覆蓋 API happy path、主要驗證失敗、缺少認證與一般會員禁止管理權限。ECPay 服務與訂單付款狀態測試會 mock HTTP，因此不涵蓋真實 ECPay 沙箱或瀏覽器 E2E。其他未涵蓋項目包括專屬 UI/E2E、真實瀏覽器、併發庫存競爭、schema migration、CORS 行為、所有 error handler 分支或完整頁面渲染測試。
